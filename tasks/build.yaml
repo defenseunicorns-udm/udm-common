@@ -62,7 +62,6 @@ tasks:
             ZARF_CMD=(
               uds zarf package create "$ZARF_PATH"
               --confirm
-              --no-progress
               --architecture="$ARCHITECTURE"
               --output "$OUTPUT_DIR"
             )
