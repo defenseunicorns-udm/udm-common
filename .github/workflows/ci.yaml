@@ -93,7 +93,7 @@ jobs:
 
       - name: Build Zarf Package
         run: |
-          uds run udm-build:zarf-package --no-progress \
+          uds run udm-build:zarf-package \
             --with fulcio_url="$FULCIO_URL"
 
       - name: Vouch Zarf Package via OLM
