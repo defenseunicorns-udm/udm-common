@@ -1,19 +1,24 @@
 kind: ZarfPackageConfig
 metadata:
-  name: nginx
-  description: UDS Common Nginx Example
+  name: pipeline-test
+  description: Common chart composition for the pipeline test application
   version: 0.15.4
 components:
-  - name: nginx
+  - name: application
     required: true
     charts:
-      - name: uds-nginx-config
-        namespace: nginx
+      - name: pipeline-test-config
+        namespace: pipeline-test
         version: 0.1.0
         localPath: ../chart
-      - name: nginx
+      - name: pipeline-test
+        namespace: pipeline-test
         version: 0.1.0
-        namespace: nginx
-        localPath: ../src/nginx
-        valuesFiles:
-          - ../values/common-values.yaml
+        localPath: ../src/pipeline-test
+        values:
+          - sourcePath: .app.replicas
+            targetPath: .replicaCount
+          - sourcePath: .app.resources
+            targetPath: .resources
+          - sourcePath: .initialization.resources
+            targetPath: .initialization.resources

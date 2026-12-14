@@ -1,0 +1,43 @@
+kind: ZarfPackageConfig
+metadata:
+  name: compatibility-fixture
+components:
+  - name: application
+    charts:
+      - name: application
+        namespace: vendor-default
+    actions:
+      onCreate:
+        before:
+          # ok: udm-zarf-deploy-runtime
+          - cmd: python3 generate.py
+      onDeploy:
+        before:
+          - cmd: uds zarf tools yq '.metadata.name' zarf.yaml
+          # ruleid: udm-zarf-deploy-runtime
+          - cmd: python3 migrate.py
+          # ruleid: udm-zarf-deploy-runtime
+          - cmd: |
+              echo preparing
+              pip install example
+          # ruleid: udm-zarf-deploy-runtime
+          - cmd: uds zarf tools yq '.name' config.yaml && node setup.js
+        after:
+          # ruleid: udm-zarf-deploy-runtime
+          - cmd: curl https://example.invalid/config
+          # ok: udm-zarf-deploy-runtime
+          - cmd: uds zarf tools kubectl get pods
+          # ok: udm-zarf-deploy-runtime
+          - cmd: echo 'python node curl are not invoked here'
+          # ruleid: udm-zarf-deploy-runtime
+          - cmd: /usr/bin/python3.12 migrate.py
+          # ruleid: udm-zarf-deploy-runtime
+          - cmd: env python3 migrate.py
+          # ruleid: udm-zarf-deploy-runtime
+          - cmd: kubectl apply -f config.yaml
+          # ok: udm-zarf-deploy-runtime
+          - cmd: uds zarf tools helm template app ./chart
+      onRemove:
+        before:
+          # ok: udm-zarf-deploy-runtime
+          - cmd: python3 cleanup.py

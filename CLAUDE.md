@@ -20,7 +20,8 @@ uds run shell         # shell script lint only (shellcheck)
 uds run tasks         # dry-run all tasks
 
 # Test
-uds run test          # integration tests
+uds run test          # integration tests, including the pipeline test package
+uds run test-package  # API/Job tests, package rendering, and compatibility fixtures
 
 # Full local pipeline (requires witness key + OLM credentials)
 uds run scan-and-vouch
@@ -86,7 +87,7 @@ For CAT integration, use the exact lowercase Organization slug provisioned for t
 - Tasks use `--with` parameters for customization (paths, versions, flags)
 - Tools install to `$HOME/.local/bin` with idempotency checks
 - Local vs CI signing: ED25519 key path param vs Sigstore OIDC (auto-detected)
-- The `src/nginx/` and `chart/` directories are an **example Zarf package** (nginx), not the core library
+- `src/pipeline-test/` and `chart/` form the **pipeline test package** (API + initialization Job), not the core library. Read `docs/pipeline-test-package.md` when changing it; `src/nginx/` and `values/` are inactive legacy examples.
 - `examples/` contains copy-paste CI workflow templates for consumers
 
 ### Version Tracking

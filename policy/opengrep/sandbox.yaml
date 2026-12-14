@@ -1,0 +1,160 @@
+# Early compatibility checks for packages deployed to the sandbox.
+# See docs/platform-compatibility.md for guidance and limitations.
+rules:
+  - id: udm-zarf-deploy-runtime
+    languages: [yaml]
+    severity: WARNING
+    message: >-
+      This deployment action calls a tool that the sandbox installer doesn't provide.
+      Move build-time work to package creation, run application tasks in a packaged
+      Job, or use uds zarf tools where it fits. Check any invoked scripts too.
+    paths:
+      include: ["**/zarf.yaml", "**/zarf.yml"]
+    patterns:
+      - pattern-inside: |
+          onDeploy:
+            ...
+      - pattern: |
+          cmd: $CMD
+      - metavariable-pattern:
+          metavariable: $CMD
+          language: bash
+          patterns:
+            - pattern-either:
+                - pattern: $TOOL $...ARGS
+                - pattern: env $TOOL $...ARGS
+            - metavariable-regex:
+                metavariable: $TOOL
+                regex: >-
+                  ^(?:.*/)?(?:python(?:[23](?:\.\d+)?)?|pip[23]?|node|nodejs|npm|npx|ruby|perl|curl|wget|kubectl|helm)$
+    metadata:
+      category: platform-compatibility
+      enforcement: advisory
+
+  - id: udm-manifest-fixed-namespace
+    languages: [yaml]
+    paths:
+      exclude: ["**/templates/**"]
+    severity: WARNING
+    message: >-
+      This resource names a namespace explicitly. Check that it follows the namespace
+      chosen at deployment, along with references to other application resources.
+      References to platform services may be intentional; review them before changing.
+    patterns:
+      - pattern: |
+          kind: $KIND
+          metadata:
+            namespace: $NS
+            ...
+          ...
+      - metavariable-regex:
+          metavariable: $NS
+          regex: >-
+            ^["\x27]?[a-z0-9][a-z0-9-]*["\x27]?$
+    metadata:
+      category: platform-compatibility
+      enforcement: advisory
+
+  - id: udm-helm-fixed-namespace
+    languages: [generic]
+    severity: WARNING
+    message: >-
+      This Helm template names a fixed namespace. Use .Release.Namespace or a
+      configurable value, and check that references between application components
+      still work when they're installed in the same namespace.
+    paths:
+      include: ["**/templates/**"]
+    pattern-regex: >-
+      (?m)^[ \t]*namespace:[ \t]*["\x27]?[a-z0-9][a-z0-9-]*["\x27]?[ \t]*(?:#.*)?$
+    metadata:
+      category: platform-compatibility
+      enforcement: advisory
+
+  - id: udm-package-creates-namespace
+    languages: [generic]
+    severity: WARNING
+    message: >-
+      The sandbox creates the application's namespace. Check whether this Namespace
+      resource can be removed and whether the application can use the namespace
+      chosen at deployment instead of creating additional namespaces.
+    paths:
+      include: ["*.yaml", "*.yml", "*.tpl"]
+    pattern-regex: >-
+      (?m)^kind:[ \t]*["\x27]?Namespace["\x27]?[ \t]*(?:#.*)?$
+    metadata:
+      category: platform-compatibility
+      enforcement: advisory
+
+  - id: udm-container-resource-requests
+    languages: [yaml]
+    paths:
+      exclude: ["**/templates/**"]
+    severity: WARNING
+    message: >-
+      Set both CPU and memory requests for this container. Namespace quotas can
+      cause Kubernetes to reject workloads that omit them. For Helm charts, scan
+      the rendered manifests to check settings supplied through values.
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              containers:
+                ...
+                - $CONTAINER
+                ...
+          - pattern-inside: |
+              initContainers:
+                ...
+                - $CONTAINER
+                ...
+      - pattern: |
+          name: $NAME
+          image: $IMAGE
+          ...
+      - pattern-not: |
+          resources:
+            requests:
+              cpu: $CPU
+              memory: $MEMORY
+              ...
+            ...
+          ...
+    metadata:
+      category: platform-compatibility
+      enforcement: advisory
+
+  - id: udm-container-resource-limits
+    languages: [yaml]
+    paths:
+      exclude: ["**/templates/**"]
+    severity: INFO
+    message: >-
+      Set CPU and memory limits, or document why they're omitted. This is packaging
+      guidance, not a sandbox admission requirement. For Helm charts, scan the
+      rendered manifests to check settings supplied through values.
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              containers:
+                ...
+                - $CONTAINER
+                ...
+          - pattern-inside: |
+              initContainers:
+                ...
+                - $CONTAINER
+                ...
+      - pattern: |
+          name: $NAME
+          image: $IMAGE
+          ...
+      - pattern-not: |
+          resources:
+            limits:
+              cpu: $CPU
+              memory: $MEMORY
+              ...
+            ...
+          ...
+    metadata:
+      category: platform-compatibility
+      enforcement: advisory

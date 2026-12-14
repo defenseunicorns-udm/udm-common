@@ -1,0 +1,21 @@
+replicaCount: 1
+image:
+  repository: python
+  # Keep the digest with the tag so Renovate tracks both.
+  tag: 3.13.18-alpine3.23@sha256:bf88c40985006a79ca25458159a4da1dffc457f9ae234e948b2d6df56ca5ebd2
+message: Pipeline test application
+resources:
+  requests:
+    cpu: 100m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 128Mi
+initialization:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 32Mi
+    limits:
+      cpu: 250m
+      memory: 64Mi

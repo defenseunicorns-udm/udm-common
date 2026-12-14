@@ -1,0 +1,87 @@
+# ruleid: udm-manifest-fixed-namespace
+apiVersion: v1
+kind: Pod
+metadata:
+  name: missing-resources
+  namespace: vendor-app
+spec:
+  containers:
+    # ruleid: udm-container-resource-requests, udm-container-resource-limits
+    - name: no-resources
+      image: example/app:1
+    # ruleid: udm-container-resource-requests, udm-container-resource-limits
+    - name: partial-resources
+      image: example/app:1
+      resources:
+        requests:
+          cpu: 100m
+        limits:
+          memory: 128Mi
+    # ok: udm-container-resource-requests, udm-container-resource-limits
+    - name: complete-resources
+      image: example/app:1
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: 500m
+          memory: 256Mi
+    # ruleid: udm-container-resource-limits
+    - name: requests-only
+      image: example/app:1
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+    # ruleid: udm-container-resource-requests
+    - name: limits-only
+      image: example/app:1
+      resources:
+        limits:
+          cpu: 500m
+          memory: 256Mi
+  initContainers:
+    # ruleid: udm-container-resource-requests, udm-container-resource-limits
+    - name: init-without-resources
+      image: example/init:1
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: deployment
+spec:
+  template:
+    spec:
+      containers:
+        # ruleid: udm-container-resource-requests, udm-container-resource-limits
+        - name: app
+          image: example/app:1
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: scheduled
+spec:
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+            # ruleid: udm-container-resource-requests, udm-container-resource-limits
+            - name: cron
+              image: example/app:1
+---
+apiVersion: v1
+# ruleid: udm-package-creates-namespace
+kind: Namespace
+metadata:
+  name: vendor-extra
+---
+# Not a container; must not trigger resource rules.
+kind: ConfigMap
+metadata:
+  name: config
+data:
+  name: example
+  image: example/app:1

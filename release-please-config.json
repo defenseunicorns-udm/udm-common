@@ -4,6 +4,7 @@
       "release-type": "simple",
       "changelog-path": "CHANGELOG.md",
       "extra-files": [
+        "tasks/scan.yaml",
         {
           "type": "yaml",
           "path": "zarf.yaml",

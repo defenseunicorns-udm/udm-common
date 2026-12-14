@@ -5,7 +5,10 @@ yaml-files:
 
 ignore:
   - src/nginx/
+  - src/pipeline-test/templates/
   - chart/templates/
+  - tests/opengrep/templates/
+  - rendered/
 
 rules:
   anchors: enable

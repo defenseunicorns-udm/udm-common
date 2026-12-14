@@ -56,6 +56,7 @@ tasks:
     inputs:
       version:
         description: OpenGrep version to install
+        # renovate: datasource=github-releases depName=opengrep/opengrep
         default: v1.19.0
     actions:
       - description: Install OpenGrep
@@ -229,10 +230,17 @@ tasks:
     inputs:
       opengrep_version:
         description: OpenGrep version to install
+        # renovate: datasource=github-releases depName=opengrep/opengrep
         default: v1.19.0
       opengrep_scan_path:
         description: Path to scan with OpenGrep
         default: .
+      opengrep_rules:
+        description: Internal testing override for the managed platform rule pack.
+        default: ""
+      opengrep_rendered_manifests:
+        description: Optional rendered YAML file to scan explicitly, including gitignored build output.
+        default: ""
       witness_key_path:
         description: Path to a local signing key for Witness. Leave empty to sign via the configured fulcio_url.
         default: ""
@@ -278,8 +286,32 @@ tasks:
           OPENGREP_SARIF="${OUTPUT_DIR}/opengrep.sarif.json"
           OPENGREP_WITNESS="${OUTPUT_DIR}/opengrep-witness.json"
 
-          # Base OpenGrep Command
-          OPENGREP_CMD=(opengrep scan "$OPENGREP_SCAN_PATH" --sarif-output "$OPENGREP_SARIF")
+          # Managed policy follows the udm-common release, not the consumer checkout.
+          POLICY_VERSION="0.15.4" # x-release-please-version
+          PLATFORM_RULES="${{ .inputs.opengrep_rules }}"
+          if [ -z "$PLATFORM_RULES" ]; then
+            POLICY_DIR="$(mktemp -d)"
+            trap 'rm -rf "$POLICY_DIR"' EXIT
+            PLATFORM_RULES="${POLICY_DIR}/sandbox.yaml"
+            curl --retry 3 -fsSL \
+              "https://raw.githubusercontent.com/defenseunicorns-udm/udm-common/v${POLICY_VERSION}/policy/opengrep/sandbox.yaml" \
+              -o "$PLATFORM_RULES"
+          else
+            # Resolve before Witness changes directory. Only local test packs are supported.
+            PLATFORM_RULES="$(cd "$(dirname "$PLATFORM_RULES")" && pwd)/$(basename "$PLATFORM_RULES")"
+            test -s "$PLATFORM_RULES"
+          fi
+
+          # Preserve application SAST and add advisory platform compatibility findings.
+          # Findings do not fail CI; rule loading and scanner failures still do.
+          OPENGREP_CMD=(opengrep scan "$OPENGREP_SCAN_PATH" --config auto --config "$PLATFORM_RULES"
+            --no-error --no-rewrite-rule-ids --sarif-output "$OPENGREP_SARIF")
+          RENDERED_MANIFESTS="${{ .inputs.opengrep_rendered_manifests }}"
+          if [ -n "$RENDERED_MANIFESTS" ]; then
+            test -f "$RENDERED_MANIFESTS"
+            RENDERED_MANIFESTS="$(cd "$(dirname "$RENDERED_MANIFESTS")" && pwd)/$(basename "$RENDERED_MANIFESTS")"
+            OPENGREP_CMD+=("$RENDERED_MANIFESTS")
+          fi
           if [ -n "$OPENGREP_EXCLUDES" ]; then
             IFS=',' read -ra EXCLUDE_LIST <<< "$OPENGREP_EXCLUDES"
             for excl in "${EXCLUDE_LIST[@]}"; do
@@ -333,10 +365,17 @@ tasks:
         default: .
       opengrep_version:
         description: OpenGrep version to install.
+        # renovate: datasource=github-releases depName=opengrep/opengrep
         default: v1.19.0
       opengrep_scan_path:
         description: Path to scan with OpenGrep.
         default: .
+      opengrep_rules:
+        description: Internal testing override for the managed platform rule pack.
+        default: ""
+      opengrep_rendered_manifests:
+        description: Optional rendered YAML file to scan explicitly, including gitignored build output.
+        default: ""
       witness_key_path:
         description: Path to a local signing key for Witness.
         default: ""
@@ -375,6 +414,8 @@ tasks:
         with:
           opengrep_version: ${{ .inputs.opengrep_version }}
           opengrep_scan_path: ${{ .inputs.opengrep_scan_path }}
+          opengrep_rules: ${{ .inputs.opengrep_rules }}
+          opengrep_rendered_manifests: ${{ .inputs.opengrep_rendered_manifests }}
           witness_key_path: ${{ .inputs.witness_key_path }}
           witness_workingdir: ${{ .inputs.witness_workingdir }}
           enable_sigstore: ${{ .inputs.enable_sigstore }}

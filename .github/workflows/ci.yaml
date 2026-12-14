@@ -14,6 +14,22 @@ on:
 
 jobs:
 
+  test-renovate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    container:
+      image: ghcr.io/renovatebot/renovate:45.34.3@sha256:e0e7d91720ea012804818d154e5f18e3b265c96ef5754dd68a5ebb2a2f54624f
+      # Checkout needs write access to the runner's mounted workspace.
+      options: --user 0
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Validate Renovate configuration
+        run: renovate-config-validator --strict renovate.json
+      - name: Check dependency discovery and update groups
+        run: node tests/test_renovate.mjs /usr/local/renovate
+
   test-tasks:
     runs-on: ubuntu-latest
     permissions:
@@ -62,6 +78,9 @@ jobs:
       - name: UDS CLI Setup
         uses: ./.github/actions/uds-cli-setup
 
+      - name: Test and render pipeline package
+        run: uds run test-package --no-progress
+
       - name: Generate Fulcio Token
         run: |
           uds run udm-olm:generate-fulcio-token --no-progress \
@@ -77,8 +96,10 @@ jobs:
       - name: Security Scan
         run: |
           uds run udm-scan:security --no-progress \
-            --with opengrep_scan_path=src/ \
-            --with gitleaks_scan_path=src/ \
+            --with opengrep_rules=policy/opengrep/sandbox.yaml \
+            --with opengrep_scan_path=. \
+            --with opengrep_rendered_manifests=rendered/pipeline-test.yaml \
+            --with gitleaks_scan_path=. \
             --with fulcio_url="$FULCIO_URL"
 
       - name: Set up Docker Buildx

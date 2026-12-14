@@ -127,9 +127,54 @@ tasks:
             fi
           done
           shopt -u nullglob #reset nullglob behavior
+  - name: test-platform-rules
+    description: Regression-test the managed platform compatibility rule pack
+    actions:
+      - task: udm-scan:install-opengrep
+      - cmd: |
+          if [ "$(uname -s)/$(uname -m)" = "Linux/x86_64" ]; then
+            python3 tests/test_platform_rules.py
+          else
+            echo "SKIP: OpenGrep rule tests require Linux x86_64"
+          fi
+
+  - name: test-renovate
+    description: Validate Renovate configuration and dependency discovery using its pinned CI image
+    actions:
+      - shell:
+          linux: bash
+          darwin: bash
+        cmd: |
+          set -euo pipefail
+          IMAGE=$(uds zarf tools yq -r '.jobs.test-renovate.container.image' .github/workflows/ci.yaml)
+          WORKSPACE=$(mktemp -d)
+          trap 'rm -rf "$WORKSPACE"' EXIT
+          mkdir -p "$WORKSPACE"/{src/pipeline-test,tasks,tests,examples,.github/workflows}
+          cp renovate.json zarf.yaml "$WORKSPACE/"
+          cp src/pipeline-test/values.yaml "$WORKSPACE/src/pipeline-test/"
+          cp tasks/scan.yaml "$WORKSPACE/tasks/"
+          cp tests/test_renovate.mjs "$WORKSPACE/tests/"
+          cp examples/tasks.yaml "$WORKSPACE/examples/"
+          cp .github/workflows/ci.yaml "$WORKSPACE/.github/workflows/"
+          chmod -R a+rX "$WORKSPACE"
+          # Pass only test inputs, not workspace credentials or Git metadata.
+          docker run --rm --network none --user 0 \
+            --mount "type=bind,source=$WORKSPACE,target=/workspace,readonly" \
+            --workdir /workspace --entrypoint /bin/bash "$IMAGE" -c \
+            'renovate-config-validator --strict renovate.json && node tests/test_renovate.mjs /usr/local/renovate'
+
+  - name: test-package
+    description: Test the pipeline application and render its package for security scanning
+    actions:
+      - task: test-platform-rules
+      - cmd: python3 -B tests/test_pipeline_app.py
+      - cmd: python3 -B tests/test_pipeline_package.py
+      - cmd: python3 -B tests/test_failing_packages.py
+
   - name: test
     description: Run integration tests for all locally executable tasks
     actions:
+      - task: test-package
       - description: Test setup and scan tasks
         shell:
           linux: bash
@@ -183,6 +228,8 @@ tasks:
           openssl genpkey -algorithm ED25519 -out "$WITNESS_TEST_KEY" 2>/dev/null
           rm -f gitleaks.sarif.json gitleaks-witness.json opengrep.sarif.json opengrep-witness.json
           uds run udm-scan:security \
+            --with opengrep_rules=policy/opengrep/sandbox.yaml \
+            --with opengrep_rendered_manifests=rendered/pipeline-test.yaml \
             --with enable_archivista=false \
             --with witness_key_path="$WITNESS_TEST_KEY"
           rm -f "$WITNESS_TEST_KEY"
@@ -267,6 +314,9 @@ tasks:
       opengrep_excludes:
         description: Comma-separated list of paths to exclude from the OpenGrep scan. Uses gitignore glob syntax. Defaults to .fulcio-token to prevent the Sigstore token from appearing in SARIF findings.
         default: .fulcio-token
+      opengrep_rendered_manifests:
+        description: Optional rendered YAML file to include in the security scan.
+        default: ""
     actions:
       - description: Run security scans then vouch for Zarf package
         shell:
@@ -298,6 +348,7 @@ tasks:
           uds run udm-scan:security \
             --with gitleaks_scan_path="${{ .inputs.gitleaks_scan_path }}" \
             --with opengrep_scan_path="${{ .inputs.opengrep_scan_path }}" \
+            --with opengrep_rendered_manifests="${{ .inputs.opengrep_rendered_manifests }}" \
             --with run_opengrep="${{ .inputs.run_opengrep }}" \
             --with opengrep_excludes="${{ .inputs.opengrep_excludes }}" \
             --with witness_key_path="$WITNESS_KEY_PATH" \
@@ -421,6 +472,9 @@ tasks:
       opengrep_excludes:
         description: Comma-separated list of paths to exclude from the OpenGrep scan. Uses gitignore glob syntax. Defaults to .fulcio-token to prevent the Sigstore token from appearing in SARIF findings.
         default: .fulcio-token
+      opengrep_rendered_manifests:
+        description: Optional rendered YAML file to include in the security scan.
+        default: ""
     actions:
       - description: Run full pipeline - scan, vouch, publish
         shell:
@@ -461,6 +515,7 @@ tasks:
           PIPELINE_ARGS=(
             --with gitleaks_scan_path="${{ .inputs.gitleaks_scan_path }}"
             --with opengrep_scan_path="${{ .inputs.opengrep_scan_path }}"
+            --with opengrep_rendered_manifests="${{ .inputs.opengrep_rendered_manifests }}"
             --with run_opengrep="${{ .inputs.run_opengrep }}"
             --with witness_key_path="$WITNESS_KEY_PATH"
             --with witness_workingdir="${{ .inputs.witness_workingdir }}"

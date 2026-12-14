@@ -296,6 +296,16 @@ uds run udm-attest:lint \
 
 **Run Gitleaks and OpenGrep SAST under Witness attestation:**
 
+We use a small [API and initialization Job](docs/pipeline-test-package.md) to test
+this pipeline. Run `uds run test-package` to check the application, render its
+charts with different settings, and test the compatibility rules.
+
+OpenGrep also checks for [common sandbox deployment problems](docs/platform-compatibility.md),
+such as missing installer tools, hardcoded namespaces, and missing resource settings.
+Scan the whole package directory to include its Zarf and Helm files. Render Helm
+charts first to check the resources they'll create. These findings don't fail the
+scan for now.
+
 ```shell
 uds run udm-scan:security \
   --with witness_key_path="$(pwd)/witness-key.pem" \
